@@ -11,8 +11,8 @@
 
 | Technology | Note |
 | --- | --- |
-| **Go (Golang)** | Version 1.22 or higher |
-| **Echo** | `github.com/labstack/echo/v4` (High performance, minimalist web framework) |
+| **Go (Golang)** | Version 1.26 or higher |
+| **Echo** | `github.com/labstack/echo/v5` (High performance, minimalist web framework) |
 | **GORM** | `gorm.io/gorm` (ORM for Go, use PostgreSQL driver) |
 | **PostgreSQL** | Relational database (NeonDB, or Supabase) |
 | **Validator** | `github.com/go-playground/validator/v10` (Struct validation, integrated with Echo) |

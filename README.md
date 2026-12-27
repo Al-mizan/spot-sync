@@ -1,7 +1,7 @@
 # 🚗 SpotSync - Smart Parking & EV Charging Reservation
 
 <div align="center">
-  <img src="https://img.shields.io/badge/go-v1.22+-00ADD8?style=for-the-badge&logo=go" alt="Go Version" />
+  <img src="https://img.shields.io/badge/go-v1.26+-00ADD8?style=for-the-badge&logo=go" alt="Go Version" />
   <img src="https://img.shields.io/badge/echo-v5-00ADD8?style=for-the-badge&logo=go" alt="Echo Framework" />
   <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/gorm-v1-00ADD8?style=for-the-badge&logo=go" alt="GORM" />
@@ -70,7 +70,7 @@ graph TD
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:
-- Go 1.22+ installed (if running natively).
+- Go 1.26+ installed (if running natively; `go.mod` specifies `1.26.4`).
 - Docker and Docker Compose installed (recommended).
 - `make` installed (for running Makefile commands).
 
@@ -93,57 +93,87 @@ cp .env.example .env
 
 Ensure your `.env` looks like this:
 ```env
-# Use 'host=localhost' if running natively, or 'host=db' if using docker-compose
+# Standalone local PostgreSQL (default port 5432):
 DSN="host=localhost user=postgres password=postgres dbname=spotsync port=5432 sslmode=disable TimeZone=Asia/Dhaka"
+
+# Native Go connecting to PostgreSQL started via docker-compose.dev.yaml (host port 5433):
+# DSN="host=localhost user=postgres password=postgres dbname=spotsync port=5433 sslmode=disable TimeZone=Asia/Dhaka"
+
 PORT=8080
 JWT_SECRET=your_jwt_secret_key
 ENVIRONMENT=development
 ```
 
+> **PostgreSQL port note:** `docker-compose.dev.yaml` exposes PostgreSQL on host port **`5433`** (`"5433:5432"`), while the `api` container connects internally via `host=db port=5432`. Use `5433` when connecting from your host machine to the Compose database, and `5432` for a standalone local PostgreSQL instance.
+
 ### 3. Run the application
 
 **Option A: Using Docker (Recommended)**
 ```bash
-# Starts the Go API and a local PostgreSQL instance
+# Starts the Go API (with Air hot reload via .air.toml) and a local PostgreSQL instance
 docker compose -f docker-compose.dev.yaml up -d
 ```
 
 **Option B: Native Go**
-Make sure you have a PostgreSQL instance running locally.
+Make sure you have a PostgreSQL instance running locally (or only the `db` service from Compose on port `5433`).
 ```bash
 # Run the app locally
 make run
 
-# Build the executable
+# Run with hot reload (requires Air: github.com/air-verse/air)
+air -c .air.toml
+
+# Build the executable (outputs tmp/spotsync)
 make build
+```
+
+**Database schema migrations:** On startup, the server automatically runs `GORM AutoMigrate` for `User`, `ParkingZone`, and `Reservation` across all environments (`internal/server/http.go`).
+
+**Development & quality checks:**
+```bash
+# Run tests (no *_test.go files exist yet)
+make test
+
+# Run static checks
+make vet
+
+# Format Go source files
+make fmt
 ```
 
 ## 🌐 API Endpoint List
 
 **Base URL:** `https://spotsync-api-dq4j.onrender.com`
 
+> Routes are registered without trailing slashes and no `RemoveTrailingSlash` middleware is configured. Send requests to the exact paths below (for example, `/api/v1/zones` rather than `/api/v1/zones/`).
+
+### Health Check
+| Method | Endpoint | Description | Body | Auth Required |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Check server health (returns `200 OK` plain text: `The app is healthy!`) | None | No |
+
 ### Authentication (`/api/v1/auth`)
 | Method | Endpoint | Description | Body | Auth Required |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/register` | Register a new user | `{"name": "...", "email": "...", "password": "...", "role": "driver"}` | No |
-| `POST` | `/login` | Login and get JWT | `{"email": "...", "password": "..."}` | No |
+| `POST` | `/api/v1/auth/register` | Register a new user | `{"name": "...", "email": "...", "password": "...", "role": "driver"}` | No |
+| `POST` | `/api/v1/auth/login` | Login and get JWT | `{"email": "...", "password": "..."}` | No |
 
 ### Parking Zones (`/api/v1/zones`)
 | Method | Endpoint | Description | Body | Auth Required |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/` | List all parking zones | None | No |
-| `GET` | `/:id` | Get zone by ID | None | No |
-| `POST` | `/` | Create a new zone | `{"name": "...", "type": "general", "total_capacity": 50, "price_per_hour": 15.5}` | Yes (Admin) |
-| `PATCH` | `/:id` | Update a zone | `{"total_capacity": 60}` (all fields optional) | Yes (Admin) |
-| `DELETE` | `/:id` | Soft delete a zone | None | Yes (Admin) |
+| `GET` | `/api/v1/zones` | List all parking zones | None | No |
+| `GET` | `/api/v1/zones/:id` | Get zone by ID | None | No |
+| `POST` | `/api/v1/zones` | Create a new zone | `{"name": "...", "type": "general", "total_capacity": 50, "price_per_hour": 15.5}` | Yes (Admin) |
+| `PATCH` | `/api/v1/zones/:id` | Update a zone | `{"total_capacity": 60}` (all fields optional) | Yes (Admin) |
+| `DELETE` | `/api/v1/zones/:id` | Soft delete a zone | None | Yes (Admin) |
 
 ### Reservations (`/api/v1/reservations`)
 | Method | Endpoint | Description | Body | Auth Required |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/` | Reserve a spot | `{"zone_id": 1, "license_plate": "ABC-1234"}` | Yes |
-| `GET` | `/my-reservations` | View your reservations | None | Yes |
-| `DELETE` | `/:id` | Cancel your reservation | None | Yes |
-| `GET` | `/` | View all reservations | None | Yes (Admin) |
+| `POST` | `/api/v1/reservations` | Reserve a spot | `{"zone_id": 1, "license_plate": "ABC-1234"}` | Yes |
+| `GET` | `/api/v1/reservations/my-reservations` | View your reservations | None | Yes |
+| `DELETE` | `/api/v1/reservations/:id` | Cancel your reservation | None | Yes |
+| `GET` | `/api/v1/reservations` | View all reservations | None | Yes (Admin) |
 
 ## 📁 Project Structure
 
@@ -157,14 +187,21 @@ make build
 │   ├── ctxkeys/        # Context keys for Echo middleware
 │   ├── domain/         # Core business logic and entities (user, zone, reservation)
 │   ├── httpresponse/   # Standardized HTTP response wrappers
-│   ├── middlewares/    # Echo middlewares (auth, logging, roles)
-│   └── server/         # Server initialization and routing
-├── Makefile            # Build and development scripts
+│   ├── middlewares/    # Echo middlewares (auth, role checks)
+│   └── server/         # Server initialization, AutoMigrate, and routing
+├── .air.toml           # Air hot-reload configuration for development
+├── .editorconfig       # Editor formatting rules
+├── .env.example        # Example environment variables
+├── .gitattributes      # Git line-ending and binary rules
+├── CONTRIBUTING.md     # Contribution guidelines
 ├── Dockerfile.dev      # Dockerfile for local development
 ├── Dockerfile.prod     # Multi-stage Dockerfile for production
+├── LICENSE             # MIT License
+├── Makefile            # Build, run, test, vet, and fmt scripts
 ├── docker-compose.*    # Docker compose configurations
-├── .env.example        # Example environment variables
-└── go.mod              # Go module dependencies
+├── go.mod              # Go module dependencies
+├── go.sum              # Go module checksums
+└── project.md          # Assignment requirements specification
 ```
 
 ## 🔒 Security & Concurrency
@@ -172,6 +209,10 @@ make build
 SpotSync places a strong emphasis on data integrity and security:
 - **Transaction Locks:** When a reservation is created, the system locks the specific parking zone row to verify capacity dynamically before inserting the reservation. This completely eliminates race conditions where multiple users try to book the last available spot simultaneously.
 - **Data Protection:** Passwords are never logged or returned in API responses.
+
+## 🤝 Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## 📄 License
 
